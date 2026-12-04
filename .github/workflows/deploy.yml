@@ -1,0 +1,54 @@
+# Build the web app on every push to main and publish it on GitHub Pages (https://repair.ph.in.th).
+# Firebase web config comes from repository variables named VITE_* (Settings → Secrets and variables →
+# Actions → Variables). They end up in the public JavaScript bundle anyway, so they are variables, not secrets.
+name: Deploy website
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Write .env from repository variables (VITE_* only)
+        env:
+          VARS: ${{ toJSON(vars) }}
+        run: |
+          echo "$VARS" | jq -r 'to_entries[] | select(.key | startswith("VITE_")) | "\(.key)=\(.value)"' > .env
+          cut -d= -f1 .env
+          grep -q '^VITE_FIREBASE_API_KEY=' .env || { echo "::error::Repository variable VITE_FIREBASE_API_KEY is missing"; exit 1; }
+      - run: npm run build
+      - name: SPA fallback and custom domain
+        run: |
+          cp dist/index.html dist/404.html
+          echo "repair.ph.in.th" > dist/CNAME
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
