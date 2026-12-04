@@ -55,7 +55,7 @@ const link = () => run('link', async () => { await sendLoginLink(email.value); m
             <div class="control has-icons-left"><input class="input" v-model="name" :placeholder="$t('auth.displayName')" required /><span class="icon is-left"><i class="mdi mdi-account"></i></span></div>
           </div>
           <div class="field">
-            <div class="control has-icons-left"><input class="input" type="email" v-model="email" :placeholder="$t('auth.email')" required autocomplete="email" /><span class="icon is-left"><i class="mdi mdi-email"></i></span></div>
+            <div class="control has-icons-left"><input class="input" :type="mode === 'register' ? 'email' : 'text'" inputmode="email" v-model="email" :placeholder="mode === 'register' ? $t('auth.email') : $t('auth.accountOrEmail')" required autocomplete="email" /><span class="icon is-left"><i class="mdi mdi-email"></i></span></div>
           </div>
           <div class="field">
             <div class="control has-icons-left"><input class="input" type="password" v-model="password" :placeholder="$t('auth.password')" :required="true" minlength="6" autocomplete="current-password" /><span class="icon is-left"><i class="mdi mdi-lock"></i></span></div>

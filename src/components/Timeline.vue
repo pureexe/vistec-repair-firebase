@@ -1,7 +1,8 @@
 <script setup>
 import { useI18n } from 'vue-i18n'
 import { fmtDate } from '../i18n/index.js'
-defineProps({ events: Array, staff: Boolean })
+defineProps({ events: Array, staff: Boolean, undoable: { type: Set, default: null } })
+defineEmits(['undo'])
 const { t } = useI18n()
 function title(e) {
   switch (e.type) {
@@ -18,13 +19,15 @@ function title(e) {
 </script>
 <template>
   <ul class="timeline-list">
-    <li v-for="e in events" :key="e.id" :class="{ 'is-problem': e.type === 'hold' || e.to === 'cancelled', 'is-internal': staff && !e.public }">
+    <li v-for="e in events" :key="e.id" :class="{ 'is-problem': e.type === 'hold' || e.to === 'cancelled', 'is-internal': staff && !e.public }" :style="e.undone ? 'opacity:.55' : ''">
       <p class="is-size-7 has-text-grey">
         {{ fmtDate(e.at) }}
         <template v-if="staff"> · {{ e.byName }} <span v-if="!e.public" class="tag is-light is-small">{{ $t('jobs.internal') }}</span></template>
       </p>
-      <p class="has-text-weight-semibold">{{ title(e) }}</p>
-      <p v-if="e.note && e.type !== 'photo'" style="white-space:pre-line">{{ e.note }}</p>
+      <p class="has-text-weight-semibold" :style="e.undone ? 'text-decoration:line-through' : ''">{{ title(e) }}</p>
+      <p v-if="e.note && e.type !== 'photo'" style="white-space:pre-line" :style="e.undone ? 'text-decoration:line-through' : ''">{{ e.note }}</p>
+      <p v-if="staff && e.undone" class="is-size-7 has-text-danger"><i class="mdi mdi-undo"></i> {{ $t('undo.done', { name: e.undone.byName || '-', at: fmtDate(e.undone.at) }) }}</p>
+      <button v-if="undoable?.has(e.id)" class="button is-small is-text has-text-danger px-0" @click="$emit('undo', e)"><span class="icon"><i class="mdi mdi-undo"></i></span><span>{{ $t('undo.button') }}</span></button>
     </li>
   </ul>
 </template>

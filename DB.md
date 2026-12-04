@@ -97,6 +97,12 @@ The **first admin** must be set by hand in the Firebase console: `/users/{uid}/r
     note
     public    true -> also copied into /tracking timeline and e-mailed to the reporter
     imported  true on events copied from CPFM (byUid "cpfm") — never e-mailed
+    undo      JSON of the job fields this action changed, as they were before (written by applyJobChange)
+    undone    { at, byUid, byName }  an admin undid the action (set once, admin only). The job fields go back to
+              `undo`, the line leaves /tracking/{jobNo}/timeline, the event stays (struck through in the staff log).
+              Only the latest standing change of a job can be undone (comments any time); actions that also wrote
+              outside the job (stock issued, repair logged) have no `undo`. Status changes from before 2026-11-03
+              have no `undo`: their previous state is rebuilt from `from` + the earlier hold / completion events
 
 /tracking/{jobNo}                  PUBLIC projection — no personal data. Readable by anyone who knows (or guesses)
                                    the job number; the list itself is not readable. Numbers are sequential, so

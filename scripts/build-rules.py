@@ -328,7 +328,13 @@ rules = {
         "note": {".validate": s(3000)},
         "public": {".validate": "newData.isBoolean()"},
         # set only by the CPFM importer; Cloud Functions never e-mail imported events
-        "imported": {".validate": False}
+        "imported": {".validate": False},
+        # JSON of the job fields before this action (services/jobs.js → undoEvent)
+        "undo": {".validate": "newData.isString() && newData.val().length <= 20000"},
+        # an admin undid this action: set once, the event itself is never deleted
+        "undone": {".write": f"{ADMIN} && !data.exists()",
+                   ".validate": "newData.hasChildren(['at', 'byUid']) && newData.child('byUid').val() == auth.uid",
+                   "at": {".validate": NOW_OK}, "byName": {".validate": s(120)}, "byUid": {".validate": "newData.isString()"}, "$o": {".validate": False}}
       }
     }},
 

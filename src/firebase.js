@@ -27,6 +27,9 @@ if (env.VITE_USE_EMULATORS === 'true') {
 }
 export const IMAGE_STORE = env.VITE_IMAGE_STORE === 'rtdb' ? 'rtdb' : 'storage'
 export const MS_TENANT = env.VITE_MS_TENANT || ''
+/** Domains tried in order when signing in with an account name only (no "@"). */
+export const ASSUME_ACCOUNT_DOMAINS = (env.VITE_ASSUME_ACCOUNT_DOMAINS || 'myapp.local,vistec.ac.th')
+  .split(',').map((d) => d.trim().replace(/^@/, '')).filter(Boolean)
 
 /** Read a boolean switch from .env. Unset/blank = default, so existing setups keep working. */
 const flag = (raw, def = true) => {

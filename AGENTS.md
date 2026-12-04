@@ -57,6 +57,7 @@ firebase.json           hosting / rules / functions config
   them from the repeat rule (the importer uses the same file). Work orders from a plan go through `services/pm.js →
   createPmJob`, which records `pmPlans/{id}/jobs/{dueMs}` so a due date never gets two. See DB.md.
 - Roles: `user`, `contractor`, `technician`, `admin` (see DB.md). Guard routes with `meta.roles` and keep rules in sync.
+- **Assume account login**: When signing in with password and an account name only (no `@`, e.g. `pureexe`), `services/authService.js → loginEmail()` tries each domain in `ASSUME_ACCOUNT_DOMAINS` (`src/firebase.js`, configurable via `VITE_ASSUME_ACCOUNT_DOMAINS`, default `myapp.local,vistec.ac.th`) in order (`@myapp.local` then `@vistec.ac.th`). Update that list or env var if more assumed domains are added later.
 - When you change the rules, add a case to `tests/rules.test.mjs` and run it.
 - Bulma is themed in `src/styles/main.scss`. Light theme only (the client asked for a white theme), so do not re-enable Bulma's dark theme.
 

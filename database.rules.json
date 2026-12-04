@@ -894,6 +894,25 @@
           },
           "imported": {
             ".validate": false
+          },
+          "undo": {
+            ".validate": "newData.isString() && newData.val().length <= 20000"
+          },
+          "undone": {
+            ".write": "(auth != null && root.child('users').child(auth.uid).child('role').val() == 'admin') && !data.exists()",
+            ".validate": "newData.hasChildren(['at', 'byUid']) && newData.child('byUid').val() == auth.uid",
+            "at": {
+              ".validate": "newData.isNumber() && newData.val() <= now + 60000"
+            },
+            "byName": {
+              ".validate": "newData.isString() && newData.val().length <= 120"
+            },
+            "byUid": {
+              ".validate": "newData.isString()"
+            },
+            "$o": {
+              ".validate": false
+            }
           }
         }
       }

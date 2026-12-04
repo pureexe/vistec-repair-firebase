@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { siteList, buildingList, jobTypeList, areasOf, buildingsOf, master } from '../../stores/master.js'
 import { saveItem, deleteItem, seedDefaults } from '../../services/master.js'
@@ -7,6 +7,7 @@ import { getPosition } from '../../services/geo.js'
 import { ln } from '../../i18n/index.js'
 import { toast, toastError } from '../../stores/toast.js'
 import { inv, startInventory, assetTypeList, assetGroups } from '../../stores/inventory.js'
+import MapPicker from '../../components/MapPicker.vue'
 
 const { t } = useI18n()
 const tab = ref('buildings')
@@ -55,6 +56,19 @@ async function del(row) {
   if (!confirm(`${t('common.delete')} "${ln(row)}"?`)) return
   try { await deleteItem(tab.value, row.id) } catch (err) { toastError(err) }
 }
+/* map picker for a building's position: the other buildings of its site are shown as small pins */
+const showMap = ref(false)
+const mapOthers = computed(() => {
+  const e = editing.value
+  if (!e || e.coll !== 'buildings') return []
+  return buildingsOf(e.data.siteId).filter((b) => b.id !== e.id && b.lat && b.lng).map((b) => ({ lat: b.lat, lng: b.lng, name: ln(b) }))
+})
+const mapCenter = computed(() => {
+  const o = mapOthers.value
+  return o.length ? { lat: o.reduce((a, b) => a + Number(b.lat), 0) / o.length, lng: o.reduce((a, b) => a + Number(b.lng), 0) / o.length } : null
+})
+watch(editing, () => (showMap.value = false))
+
 async function here() {
   try { const p = await getPosition(); editing.value.data.lat = p.lat; editing.value.data.lng = p.lng } catch (e) { toast(t('request.gpsDenied'), 'is-warning') }
 }
@@ -109,9 +123,11 @@ async function seed() {
               <input v-else class="input is-small" v-model="editing.data[f]" :type="['lat', 'lng', 'order'].includes(f) ? 'number' : 'text'" step="any" />
             </div>
           </div>
+          <MapPicker v-if="showMap && editing.coll === 'buildings'" v-model:lat="editing.data.lat" v-model:lng="editing.data.lng" :center="mapCenter" :others="mapOthers" class="mb-3" />
           <div class="buttons">
             <button class="button is-primary is-small">{{ $t('common.save') }}</button>
             <button v-if="editing.coll === 'buildings'" type="button" class="button is-small is-light" @click="here"><span class="icon"><i class="mdi mdi-crosshairs-gps"></i></span><span>{{ $t('master.useMyLocation') }}</span></button>
+            <button v-if="editing.coll === 'buildings'" type="button" class="button is-small is-light" :class="{ 'is-primary': showMap }" @click="showMap = !showMap"><span class="icon"><i class="mdi mdi-map-search"></i></span><span>{{ $t('master.pickOnMap') }}</span></button>
             <button type="button" class="button is-small is-text" @click="editing = null">{{ $t('common.cancel') }}</button>
           </div>
         </form>

@@ -76,11 +76,9 @@ Verified against the live project `vistec-repair` with the API key from `.env`:
 - [ ] Dashboard still loads the newest 5000 jobs, so its totals are not all-time. Needs aggregates (`/stats`, kept by the
       importer + a Cloud Function on job writes).
 - [ ] Before CPFM is switched off: copy the `jobs/*/files` links (videos, PDFs) into Storage.
-- [~] Photo upload split to stay in the free 5,000 Storage uploads/month (`--photos-since`):
+- [x] Photo upload split to stay in the free 5,000 Storage uploads/month (`--photos-since`):
       - [x] 1 Nov 2026: `--photos-since=2023-11-01 --yes`: 4,076 photos stored, 2 failed to convert (kept as links).
-      - [ ] **Dec 2026 or later: sync again without `--photos-since`** (see AGENTS.md → "Monthly CPFM sync").
-            One run stores both gaps: the ≈3,831 photos older than 2023-11-01 (now links to CPFM, removed once stored)
-            and every photo/job added in CPFM after 1 Nov 2026. Expect ≈3,831 + ~110 per month since then (< 5,000).
+      - [x] **4 Dec 2026**: synced without `--photos-since` (`--yes`): 191 new jobs, 62 changed jobs, 883 events, 1 staff, 22 stock moves, 7 PM plans updated; 3,900 photos stored in Storage (12 conversion errors kept as links), 28,391 RTDB paths written.
 - [ ] Until the switch-over from CPFM, run the monthly sync (AGENTS.md → "Monthly CPFM sync"). CPFM is still in use.
 
 ## Phase 3c — one job number, several ผู้ปฏิบัติงาน, staff placeholders (2026-11-02)
@@ -94,6 +92,12 @@ Verified against the live project `vistec-repair` with the API key from `.env`:
       25,509 imported jobs to `tracking/{jobNo}` (25,519 entries, all keyed by job number) + `assignees`, 112 `/staff`
       records. 4 Storage uploads; the ≈3,831 pre-2023-11 photos are still links, stored by the December sync (Phase 3b).
 - [ ] Deploy the app (hosting is not set up yet)
+- [x] Admin can undo an action clicked by mistake (job timeline → "ยกเลิกการกระทำนี้"): restores the job, removes it
+      from the public tracking page, keeps it struck through in the staff log. Rules + 7 cases (124 pass)
+- [ ] **Publish `database.rules.json` again** (new `jobEvents/*/*/undone` rule), then undo WO2026-2551's accidental
+      "ดำเนินการต่อ" (3 Nov, on_hold → in_progress) from its job page
+- [x] Master data → building: "เลือกบนแผนที่" map picker (Leaflet + OpenStreetMap, no API key): click or drag the pin;
+      other buildings of the site shown as small pins
 - [x] Profile: change password and change e-mail (confirmation link to the new address) for e-mail / password accounts
 - [ ] Admin: enter the e-mail of each CPFM technician on the Users page so their accounts link when they sign in
 

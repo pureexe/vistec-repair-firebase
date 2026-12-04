@@ -26,7 +26,7 @@ export default {
     title: 'Sign in', subtitle: 'VISTEC staff and students: please use your VISTEC Microsoft account',
     microsoft: 'Sign in with Microsoft (VISTEC)', google: 'Sign in with Google',
     orEmail: 'or use e-mail (contractors / external)',
-    email: 'E-mail', password: 'Password', signIn: 'Sign in', register: 'Create account', haveAccount: 'Have an account? Sign in',
+    email: 'E-mail', accountOrEmail: 'E-mail or username', password: 'Password', signIn: 'Sign in', register: 'Create account', haveAccount: 'Have an account? Sign in',
     noAccount: 'No account? Register with e-mail', forgot: 'Forgot password', resetSent: 'Password reset link sent',
     emailLink: 'E-mail me a sign-in link (no password)', linkSent: 'A sign-in link was sent to {email}. Open it on this device.',
     finishing: 'Signing you in…', confirmEmail: 'Please re-enter the e-mail you requested the link for',
@@ -116,7 +116,7 @@ export default {
     lat: 'Latitude', lng: 'Longitude', useMyLocation: 'Use my location', seed: 'Create defaults',
     seedConfirm: 'Create the VISTEC building and standard job types?', seeded: 'Defaults created', building: 'Building',
     icon: 'Icon (mdi)', chooseBuilding: 'Choose a building to manage its areas',
-    assetTypes: 'Asset / material types', isGroup: 'this is a system group'
+    assetTypes: 'Asset / material types', pickOnMap: 'Pick on map', mapHelp: 'Click the map or drag the pin to set the building position (purple pins = other buildings of the site), then press Save', isGroup: 'this is a system group'
   },
   users: {
     title: 'Users & roles', invite: 'Invite contractor / staff', inviteHint: 'When the invited person signs in with this e-mail (e-mail link or password) they get the role automatically',
@@ -158,6 +158,10 @@ export default {
   },
   repeat: { none: 'Does not repeat', minute: 'minute(s)', hour: 'hour(s)', day: 'day(s)', week: 'week(s)', month: 'month(s)', quarter: 'quarter(s)', year: 'year(s)' },
   cpfm: { overwritten: 'This record comes from the old CPFM system. The next import overwrites changes made here (edit it in CPFM until CPFM is switched off).' },
+  undo: {
+    button: 'Undo this action', confirm: 'Undo this action and put the job back as it was? (It disappears from the public tracking page.)',
+    done: 'Undone by {name} · {at}'
+  },
   err: {
     required: 'Please fill in all required fields', pdpa: 'Please accept the PDPA consent', permission: 'You do not have permission to view this page',
     tooMany: 'Up to {n} photos', image: 'Could not process this image'

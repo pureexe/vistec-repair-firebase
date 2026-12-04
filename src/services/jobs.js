@@ -80,10 +80,64 @@ export async function applyJobChange(job, patch, event, actor, extra = {}) {
   if (event) {
     const eid = push(dbRef(db, `jobEvents/${id}`)).key
     const ev = { at: now, byUid: actor.uid, byName: actor.name || '', type: event.type, from: event.from ?? null, to: event.to ?? null, key: event.key ?? null, note: event.note || '', public: !!event.public }
+    // what the job looked like before, so an admin can undo a mistaken click (undoEvent). Changes with side effects
+    // outside the job (stock issued, repair logged: `extra` beyond /assignments) are not undoable this way.
+    const sideEffects = Object.keys(extra).some((p) => !p.startsWith('assignments/'))
+    if (!sideEffects && (Object.keys(patch).length || event.type === 'comment')) ev.undo = JSON.stringify(Object.fromEntries(Object.keys(patch).map((k) => [k, valueAt(job, k)])))
     updates[`jobEvents/${id}/${eid}`] = ev
     if (ev.public) updates[`tracking/${job.jobNo}/timeline/${eid}`] = { at: now, type: ev.type, to: ev.to, note: ev.note }
   }
   await update(dbRef(db), updates)
+}
+
+const valueAt = (obj, path) => path.split('/').reduce((o, k) => o?.[k], obj) ?? null
+
+/**
+ * Undo an action done in the app by mistake (admin): puts back the fields it changed, takes it off the public
+ * tracking page and marks the event `undone` (it stays in the internal log, struck through).
+ */
+export async function undoEvent(job, ev, actor, events = []) {
+  const prev = ev.undo != null ? JSON.parse(ev.undo) : legacySnapshot(ev, events)
+  const now = serverTimestamp()
+  const updates = {}
+  const full = { ...prev, updatedAt: now }
+  if (['status', 'siteId', 'buildingId'].some((k) => k in prev)) full.idx = jobIndex({ ...job, ...prev })
+  for (const [k, v] of Object.entries(full)) {
+    updates[`jobs/${job.id}/${k}`] = v ?? null
+    if (PUBLIC_FIELDS.includes(k)) updates[`tracking/${job.jobNo}/${k}`] = publicValue(k, v)
+  }
+  if (ev.key && ev.type === 'assign') updates[`assignments/${ev.key}/${job.id}`] = null
+  if (ev.key && ev.type === 'unassign') updates[`assignments/${ev.key}/${job.id}`] = true
+  if (ev.public) updates[`tracking/${job.jobNo}/timeline/${ev.id}`] = null
+  updates[`jobEvents/${job.id}/${ev.id}/undone`] = { at: now, byUid: actor.uid, byName: actor.name || '' }
+  await update(dbRef(db), updates)
+}
+
+/**
+ * Status changes made before snapshots were stored (before 2026-11-03) only say where they came from (`from`).
+ * Rebuild the rest from the log: the hold details from the last hold event before it, completedAt from the last
+ * completion before it.
+ */
+function legacySnapshot(ev, events) {
+  const before = events.filter((e) => !e.undone && (e.at || 0) < (ev.at || 0)).sort((a, b) => (a.at || 0) - (b.at || 0))
+  const prev = { status: ev.from }
+  const hold = before.filter((e) => e.type === 'hold').at(-1)
+  prev.hold = ev.from === 'on_hold' && hold ? { reason: hold.to || 'other', note: (hold.note || '').slice(0, 1000), resumeDate: null, partsEta: null, since: hold.at } : null
+  const done = before.filter((e) => e.to === 'completed').at(-1)
+  prev.completedAt = ev.from === 'completed' ? done?.at || null : null
+  return prev
+}
+const hasSnapshot = (e) => e.undo != null || (e.type === 'status' && !!e.from)
+
+/**
+ * Event ids an admin may undo: app events with a snapshot, not undone yet. A change of the job (status, hold,
+ * assignee …) only while no later change is still standing, so undoing never overwrites a newer one; comments any time.
+ */
+export function undoableIds(events) {
+  // a "comment" can carry a change too (priority), so look at the snapshot, not only the type
+  const isChange = (e) => !['comment', 'photo'].includes(e.type) || (e.undo && e.undo !== '{}')
+  const last = events.filter((e) => !e.undone && isChange(e)).sort((a, b) => (a.at || 0) - (b.at || 0)).at(-1)
+  return new Set(events.filter((e) => !e.undone && !e.imported && hasSnapshot(e) && (!isChange(e) || e.id === last?.id)).map((e) => e.id))
 }
 
 function publicValue(k, v) {

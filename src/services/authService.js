@@ -4,7 +4,7 @@ import {
   sendSignInLinkToEmail, isSignInWithEmailLink, signInWithEmailLink, updateProfile, signOut,
   EmailAuthProvider, linkWithCredential, reauthenticateWithCredential, updatePassword, verifyBeforeUpdateEmail
 } from 'firebase/auth'
-import { auth, MS_TENANT } from '../firebase.js'
+import { auth, MS_TENANT, ASSUME_ACCOUNT_DOMAINS } from '../firebase.js'
 
 export function microsoftProvider() {
   const p = new OAuthProvider('microsoft.com')
@@ -38,7 +38,28 @@ export async function registerEmail(email, password, displayName) {
   await sendEmailVerification(cred.user, { url: location.origin + '/' })
   return cred
 }
-export const loginEmail = (email, password) => signInWithEmailAndPassword(auth, email, password)
+/**
+ * Sign in with email/password. If `email` has no "@", treat it as an account name
+ * and try each domain in `ASSUME_ACCOUNT_DOMAINS` in order (e.g. @myapp.local, @vistec.ac.th).
+ */
+export async function loginEmail(email, password) {
+  const input = String(email || '').trim()
+  if (input.includes('@') || !ASSUME_ACCOUNT_DOMAINS.length) {
+    return signInWithEmailAndPassword(auth, input, password)
+  }
+  let lastErr
+  for (const domain of ASSUME_ACCOUNT_DOMAINS) {
+    try {
+      return await signInWithEmailAndPassword(auth, `${input}@${domain}`, password)
+    } catch (e) {
+      lastErr = e
+      if (!['auth/invalid-credential', 'auth/user-not-found', 'auth/wrong-password'].includes(e?.code)) {
+        throw e
+      }
+    }
+  }
+  throw lastErr
+}
 export const resetPassword = (email) => sendPasswordResetEmail(auth, email)
 
 export async function sendLoginLink(email) {

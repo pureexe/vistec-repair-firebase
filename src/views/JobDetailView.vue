@@ -4,12 +4,12 @@ import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ref as dbRef, update } from 'firebase/database'
 import { db } from '../firebase.js'
-import { authState, isTech, assigneeKeys } from '../stores/auth.js'
+import { authState, isTech, isAdmin, assigneeKeys } from '../stores/auth.js'
 import { master, placeName } from '../stores/master.js'
 import { ln, fmtDate, toDateInput, fromDateInput } from '../i18n/index.js'
 import {
   listenJob, listenEvents, changeStatus, putOnHold, addAssignee, removeAssignee, setExpected, addComment, addPhotos,
-  applyJobChange, actorOf, listAssignableStaff
+  applyJobChange, actorOf, listAssignableStaff, undoEvent, undoableIds
 } from '../services/jobs.js'
 import { deleteJobPhotoBlob } from '../services/images.js'
 import { mapUrl } from '../services/geo.js'
@@ -122,6 +122,13 @@ async function logRepair() {
   await run('repair', () => addAssetLog(asset.value, { action: repForm.action, at: Date.now(), detail: repForm.detail.trim(), qty: 1, unit: asset.value.unit || '', cost: repForm.cost === '' ? null : Number(repForm.cost) },
     actor.value, job.value, `${t('asset.log')} ${asset.value.code}: ${repForm.detail.trim()}`))
   Object.assign(repForm, { action: 'repair', detail: '', cost: '' })
+}
+
+/* admin: undo an action clicked by mistake */
+const undoable = computed(() => (isAdmin.value ? undoableIds(events.value) : null))
+function undo(ev) {
+  if (!confirm(t('undo.confirm'))) return
+  run('undo', () => undoEvent(job.value, ev, actor.value, events.value))
 }
 
 async function deletePhoto(pid, meta) {
@@ -253,7 +260,7 @@ async function deletePhoto(pid, meta) {
                   <button class="button is-small is-primary" :class="{ 'is-loading': busy === 'comment' }">{{ $t('common.send') }}</button>
                 </div>
               </form>
-              <Timeline :events="events" staff />
+              <Timeline :events="events" staff :undoable="undoable" @undo="undo" />
             </div>
           </div>
 
