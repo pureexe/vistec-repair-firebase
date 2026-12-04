@@ -1,6 +1,6 @@
 <script setup>
 import { ref, reactive, computed, onBeforeUnmount, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ref as dbRef, update } from 'firebase/database'
 import { db } from '../firebase.js'
@@ -9,7 +9,7 @@ import { master, placeName } from '../stores/master.js'
 import { ln, fmtDate, toDateInput, fromDateInput } from '../i18n/index.js'
 import {
   listenJob, listenEvents, changeStatus, putOnHold, addAssignee, removeAssignee, setExpected, addComment, addPhotos,
-  applyJobChange, actorOf, listAssignableStaff, undoEvent, undoableIds
+  applyJobChange, actorOf, listAssignableStaff, undoEvent, undoableIds, deleteComment, deletableIds, deleteJob
 } from '../services/jobs.js'
 import { deleteJobPhotoBlob } from '../services/images.js'
 import { mapUrl } from '../services/geo.js'
@@ -26,6 +26,7 @@ import { listenBy, addStockMove, addAssetLog, ASSET_ACTIONS } from '../services/
 
 const { t } = useI18n()
 const route = useRoute()
+const router = useRouter()
 const job = ref(undefined)
 const events = ref([])
 const staff = ref([])
@@ -124,11 +125,22 @@ async function logRepair() {
   Object.assign(repForm, { action: 'repair', detail: '', cost: '' })
 }
 
-/* admin: undo an action clicked by mistake */
+/* admin: undo an action clicked by mistake, or permanently delete a pure comment */
 const undoable = computed(() => (isAdmin.value ? undoableIds(events.value) : null))
+const deletable = computed(() => (isAdmin.value ? deletableIds(events.value) : null))
 function undo(ev) {
   if (!confirm(t('undo.confirm'))) return
   run('undo', () => undoEvent(job.value, ev, actor.value, events.value))
+}
+function removeComment(ev) {
+  if (!confirm(t('undo.confirmDeleteComment'))) return
+  run('deleteComment', () => deleteComment(job.value, ev))
+}
+async function removeJob() {
+  if (!confirm(t('actions.confirmDelete', { jobNo: job.value.jobNo }))) return
+  busy.value = 'delete'
+  try { await deleteJob(job.value); toast(t('actions.deleted')); router.replace('/jobs') }
+  catch (e) { toastError(e) } finally { busy.value = '' }
 }
 
 async function deletePhoto(pid, meta) {
@@ -157,21 +169,21 @@ async function deletePhoto(pid, meta) {
 
         <div class="columns">
           <!-- left: details -->
-          <div class="column is-7">
+          <div class="column is-7" style="min-width:0">
             <div class="box">
               <h2 class="title is-6">{{ $t('jobs.detail') }}</h2>
-              <table class="table is-fullwidth is-narrow is-size-7">
+              <table class="table is-fullwidth is-narrow is-size-7" style="table-layout:fixed">
                 <tbody>
-                  <tr><th style="width:35%">{{ $t('request.jobType') }}</th><td><i class="mdi" :class="master.jobTypes[job.jobTypeId]?.icon"></i> {{ ln(master.jobTypes[job.jobTypeId]) }}</td></tr>
-                  <tr><th>{{ $t('jobs.location') }}</th><td>{{ placeName(job) }}<div v-if="job.locationDetail">{{ job.locationDetail }}</div></td></tr>
-                  <tr v-if="job.gps"><th>{{ $t('jobs.gpsLink') }}</th><td><a :href="mapUrl(job.gps)" target="_blank" rel="noopener"><i class="mdi mdi-map-marker"></i> {{ job.gps.lat }}, {{ job.gps.lng }} (±{{ job.gps.accuracy }} m)</a></td></tr>
+                  <tr><th style="width:35%">{{ $t('request.jobType') }}</th><td style="overflow-wrap:anywhere"><i class="mdi" :class="master.jobTypes[job.jobTypeId]?.icon"></i> {{ ln(master.jobTypes[job.jobTypeId]) }}</td></tr>
+                  <tr><th>{{ $t('jobs.location') }}</th><td style="overflow-wrap:anywhere">{{ placeName(job) }}<div v-if="job.locationDetail">{{ job.locationDetail }}</div></td></tr>
+                  <tr v-if="job.gps"><th>{{ $t('jobs.gpsLink') }}</th><td style="overflow-wrap:anywhere"><a :href="mapUrl(job.gps)" target="_blank" rel="noopener"><i class="mdi mdi-map-marker"></i> {{ job.gps.lat }}, {{ job.gps.lng }} (±{{ job.gps.accuracy }} m)</a></td></tr>
                   <tr><th>{{ $t('request.priority') }}</th><td>
                     <div v-if="isTech" class="select is-small"><select :value="job.priority" @change="setPriority($event.target.value)">
                       <option v-for="p in PRIORITIES" :key="p" :value="p">{{ $t('priority.' + p) }}</option></select></div>
                     <span v-else>{{ $t('priority.' + job.priority) }}</span>
                   </td></tr>
                   <tr><th>{{ $t('jobs.createdAt') }}</th><td>{{ fmtDate(job.createdAt) }}</td></tr>
-                  <tr><th>{{ $t('jobs.reporter') }}</th><td>
+                  <tr><th>{{ $t('jobs.reporter') }}</th><td style="overflow-wrap:anywhere">
                     {{ job.reporter?.name }} <span v-if="job.reporter?.department" class="has-text-grey">({{ job.reporter.department }})</span><br />
                     <a :href="'tel:' + job.reporter?.phone"><i class="mdi mdi-phone"></i> {{ job.reporter?.phone }}</a> ·
                     <a :href="'mailto:' + job.reporter?.email"><i class="mdi mdi-email"></i> {{ job.reporter?.email }}</a>
@@ -186,22 +198,22 @@ async function deletePhoto(pid, meta) {
                   </td></tr>
                   <tr v-if="job.completedAt"><th>{{ $t('status.completed') }}</th><td>{{ fmtDate(job.completedAt) }}</td></tr>
                   <tr v-if="isTech || job.assetId"><th>{{ $t('asset.one') }}</th><td>
-                    <div v-if="isTech" class="select is-small" style="max-width:100%"><select :value="job.assetId || ''" @change="setAsset($event.target.value)">
+                    <div v-if="isTech" class="select is-small" style="max-width:100%;width:100%"><select style="max-width:100%;width:100%;text-overflow:ellipsis" :value="job.assetId || ''" @change="setAsset($event.target.value)">
                       <option value="">-</option>
                       <option v-for="a in assetChoices" :key="a.id" :value="a.id">{{ a.code }} — {{ a.name }}</option></select></div>
-                    <router-link v-if="asset" :to="'/assets/' + asset.id" class="ml-2"><i class="mdi mdi-cog"></i> {{ $t('common.view') }}</router-link>
+                    <router-link v-if="asset" :to="'/assets/' + asset.id" class="is-inline-block mt-1"><i class="mdi mdi-cog"></i> {{ $t('common.view') }}</router-link>
                   </td></tr>
-                  <tr v-if="job.pm"><th>{{ $t('pm.one') }}</th><td>
+                  <tr v-if="job.pm"><th>{{ $t('pm.one') }}</th><td style="overflow-wrap:anywhere">
                     <router-link v-if="isTech" :to="'/pm/' + job.pm.planId"><i class="mdi mdi-calendar-sync"></i> {{ inv.pmPlans[job.pm.planId]?.code || job.pm.planId }}</router-link>
                     {{ inv.pmPlans[job.pm.planId]?.title }} · {{ fmtDate(job.pm.at) }}
                   </td></tr>
                 </tbody>
               </table>
               <p class="has-text-weight-semibold is-size-7 mb-1">{{ $t('request.description') }}</p>
-              <p style="white-space:pre-line" class="mb-3">{{ job.description }}</p>
+              <p style="white-space:pre-line;overflow-wrap:anywhere" class="mb-3">{{ job.description }}</p>
               <template v-if="job.workDetail">
                 <p class="has-text-weight-semibold is-size-7 mb-1">{{ $t('jobs.workDetail') }}</p>
-                <p style="white-space:pre-line">{{ job.workDetail }}</p>
+                <p style="white-space:pre-line;overflow-wrap:anywhere">{{ job.workDetail }}</p>
               </template>
             </div>
 
@@ -260,12 +272,12 @@ async function deletePhoto(pid, meta) {
                   <button class="button is-small is-primary" :class="{ 'is-loading': busy === 'comment' }">{{ $t('common.send') }}</button>
                 </div>
               </form>
-              <Timeline :events="events" staff :undoable="undoable" @undo="undo" />
+              <Timeline :events="events" staff :undoable="undoable" :deletable="deletable" @undo="undo" @delete="removeComment" />
             </div>
           </div>
 
           <!-- right: actions -->
-          <div class="column is-5">
+          <div class="column is-5 sticky-side">
             <HoldBanner :status="job.status" :hold="job.hold" :expected-date="job.expectedDate" :expected-note="job.expectedNote" />
 
             <div class="box action-box" v-if="canEdit">
@@ -319,6 +331,12 @@ async function deletePhoto(pid, meta) {
                 <div class="field"><label class="label is-small">{{ $t('actions.reason') }}</label><textarea class="textarea is-small" rows="2" v-model="cancelReason" required maxlength="1000"></textarea></div>
                 <button class="button is-dark is-small" :class="{ 'is-loading': busy === 'cancel' }">{{ $t('actions.cancelJob') }}</button>
               </form>
+
+              <div v-if="isAdmin" class="mt-4 pt-3" style="border-top:1px solid #f0edf6">
+                <button type="button" class="button is-danger is-outlined is-small" :class="{ 'is-loading': busy === 'delete' }" @click="removeJob">
+                  <span class="icon"><i class="mdi mdi-delete"></i></span><span>{{ $t('actions.deleteJob') }}</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>

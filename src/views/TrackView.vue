@@ -27,6 +27,20 @@ const ownJob = ref(null) // full job when the viewer is the reporter or staff
 const comment = ref('')
 const sending = ref(false)
 const copied = ref(false)
+const RECENT_KEY = 'recentTracks'
+function loadRecent() {
+  try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]').filter((x) => typeof x === 'string') } catch { return [] }
+}
+const recent = ref(loadRecent())
+function saveRecent(jobNo) {
+  const next = [jobNo, ...recent.value.filter((x) => x !== jobNo)].slice(0, 5)
+  recent.value = next
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(next)) } catch {}
+}
+function clearRecent() {
+  recent.value = []
+  try { localStorage.removeItem(RECENT_KEY) } catch {}
+}
 let unsub = null
 
 const code = computed(() => normalizeJobNo(route.params.code))
@@ -41,6 +55,7 @@ watch([code, () => authState.user], ([c]) => {
   unsub = listenTracking(c, async (v) => {
     loading.value = false
     data.value = v; notFound.value = !v
+    if (v?.jobNo) saveRecent(v.jobNo)
     if (v && authState.user && !ownJob.value) {
       try { const s = await get(dbRef(db, `jobs/${v.jobId}`)); if (s.exists()) ownJob.value = { id: v.jobId, ...s.val() } } catch { /* not owner */ }
     }
@@ -64,13 +79,34 @@ async function share() {
 <template>
   <section class="section">
     <div class="container" style="max-width:720px">
-      <form @submit.prevent="lookup" class="field has-addons mb-4">
-        <div class="control is-expanded"><input class="input tracking-code" style="font-size:1.05rem" v-model="input" :placeholder="$t('home.trackPlaceholder')" autocapitalize="characters" maxlength="14" /></div>
-        <div class="control"><button class="button is-primary">{{ $t('track.lookup') }}</button></div>
-      </form>
+      <div class="box action-box mb-4">
+        <h2 class="title is-5 mb-3"><span class="icon has-text-primary mr-1"><i class="mdi mdi-magnify"></i></span>{{ $t('home.trackTitle') }}</h2>
+        <form @submit.prevent="lookup" class="field has-addons">
+          <div class="control is-expanded"><input class="input is-medium tracking-code" style="font-size:1.05rem" v-model="input" :placeholder="$t('home.trackPlaceholder')" autocapitalize="characters" maxlength="14" /></div>
+          <div class="control"><button class="button is-primary is-medium">{{ $t('track.lookup') }}</button></div>
+        </form>
+      </div>
 
       <p v-if="loading" class="has-text-centered"><i class="mdi mdi-loading mdi-spin"></i> {{ $t('common.loading') }}</p>
       <div v-else-if="notFound" class="notification is-warning is-light">{{ $t('track.notFound') }}</div>
+
+      <div v-if="!data && !loading && (recent.length || authState.user)" class="box">
+        <template v-if="recent.length">
+          <div class="is-flex is-justify-content-space-between is-align-items-center mb-2">
+            <span class="is-size-7 has-text-grey has-text-weight-semibold"><i class="mdi mdi-history"></i> {{ $t('track.recent') }}</span>
+            <a class="is-size-7 has-text-grey" @click="clearRecent">{{ $t('common.clear') }}</a>
+          </div>
+          <div class="buttons are-small mb-0">
+            <router-link v-for="r in recent" :key="r" :to="'/t/' + r" class="button is-light is-primary is-rounded">{{ r }}</router-link>
+          </div>
+        </template>
+        <div v-if="authState.user" :class="{ 'mt-4 pt-3': recent.length }" :style="recent.length ? 'border-top:1px solid #f0edf6' : ''">
+          <router-link :to="isStaff ? '/jobs' : '/my'" class="button is-light is-primary is-small is-rounded">
+            <span class="icon"><i class="mdi" :class="isStaff ? 'mdi-clipboard-list' : 'mdi-clipboard-text-clock'"></i></span>
+            <span>{{ isStaff ? $t('nav.jobs') : $t('nav.myJobs') }}</span>
+          </router-link>
+        </div>
+      </div>
 
       <template v-if="data">
         <div class="box">
@@ -78,7 +114,6 @@ async function share() {
             <div>
               <p class="is-size-7 has-text-grey">{{ $t('request.jobNo') }}</p>
               <h1 class="title is-4 mb-1">{{ data.jobNo }}</h1>
-              <p class="is-size-7 has-text-grey"><span class="tag is-success is-light is-small"><i class="mdi mdi-circle mdi-12px mr-1"></i>{{ $t('track.live') }}</span></p>
             </div>
             <StatusTag :status="data.status" size="is-medium" />
           </div>

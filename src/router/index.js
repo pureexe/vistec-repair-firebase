@@ -8,6 +8,7 @@ const routes = [
   { path: '/request', name: 'request', component: () => import('../views/RequestView.vue'), meta: { auth: true } },
   { path: '/t/:code?', name: 'track', component: () => import('../views/TrackView.vue') },
   { path: '/my', name: 'my', component: () => import('../views/MyJobsView.vue'), meta: { auth: true } },
+  { path: '/guide/:name?', name: 'guide', component: () => import('../views/GuideView.vue') },
   { path: '/profile', name: 'profile', component: () => import('../views/ProfileView.vue'), meta: { auth: true } },
   { path: '/jobs', name: 'jobs', component: () => import('../views/JobsView.vue'), meta: { roles: ['contractor', 'technician', 'admin'] } },
   { path: '/jobs/:id', name: 'job', component: () => import('../views/JobDetailView.vue'), meta: { roles: ['contractor', 'technician', 'admin'] } },
@@ -26,7 +27,8 @@ const routes = [
   { path: '/:pathMatch(.*)*', redirect: '/' }
 ]
 
-export const router = createRouter({ history: createWebHistory(), routes, scrollBehavior: () => ({ top: 0 }) })
+export const router = createRouter({ history: createWebHistory(), routes, // guide pages scroll to their #heading themselves (Thai ids are not valid CSS selectors)
+  scrollBehavior: (to, from) => (to.name === 'guide' && (to.hash || to.path === from.path) ? false : { top: 0 }) })
 
 router.beforeEach(async (to) => {
   if (!to.meta.auth && !to.meta.roles) return true

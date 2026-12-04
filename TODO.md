@@ -136,3 +136,12 @@ Verified against the live project `vistec-repair` with the API key from `.env`:
 - [ ] Reports + Excel export, print work-order sheet
 - [ ] Import CPFM ratings → survey. (Attachments, materials and repair-log tabs are imported. Expenses: 1 test row in all of CPFM, skipped)
 - [ ] PWA (installable, offline shell)
+
+## User guides (`guide/`)
+- [x] `guide/contractor.md` (ผู้รับเหมา) split out of technician.md, with 12 contractor-view screenshots
+- [x] `guide/user.md` (ผู้แจ้ง), `guide/technician.md` (ช่าง), `guide/admin.md` (ผู้ดูแลระบบ), in Thai, with 48 screenshots in
+      `guide/images/` (made-up demo data in the local emulator, `VITE_USE_EMULATORS=true`; nothing from the live DB). Re-shoot
+      when the UI changes.
+- [ ] Invite e-mail (`functions/index.js → onInvite`) tells contractors to use "ส่งลิงก์เข้าสู่ระบบ", but
+      `VITE_AUTH_EMAIL_LINK=false`, so that button is hidden. Either enable e-mail link sign-in or change the e-mail text to
+      "สมัครด้วยอีเมลที่ได้รับเชิญ แล้วยืนยันอีเมล" (what guide/contractor.md §1 describes now).

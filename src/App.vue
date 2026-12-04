@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { authState, role, isStaff, isTech, isAdmin } from './stores/auth.js'
@@ -11,8 +11,18 @@ import { isConfigured } from './firebase.js'
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
-const menuOpen = ref(false)
-watch(() => route.fullPath, () => (menuOpen.value = false))
+const manageOpen = ref(false)
+const manageRef = ref(null)
+
+watch(() => route.fullPath, () => (manageOpen.value = false))
+
+function onDocClick(e) {
+  if (manageOpen.value && manageRef.value && !manageRef.value.contains(e.target)) {
+    manageOpen.value = false
+  }
+}
+onMounted(() => document.addEventListener('click', onDocClick))
+onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
 
 function toggleLang() { setLocale(locale.value === 'th' ? 'en' : 'th') }
 async function doLogout() { await logout(); router.push('/') }
@@ -21,63 +31,61 @@ const userName = computed(() => authState.profile?.displayName || authState.user
 
 <template>
   <nav class="navbar is-vistec" role="navigation">
-    <div class="container">
-      <div class="navbar-brand">
-        <router-link to="/" class="navbar-item">
-          <span class="icon is-medium mr-2"><i class="mdi mdi-wrench-cog mdi-24px"></i></span>
-          <span>
-            <div class="brand-title">{{ t('app.name') }}</div>
-            <div class="brand-sub is-hidden-mobile">{{ t('app.sub') }}</div>
-          </span>
+    <div class="container topbar-inner">
+      <router-link to="/" class="navbar-item topbar-brand">
+        <span class="icon is-medium mr-2"><i class="mdi mdi-wrench-cog mdi-24px"></i></span>
+        <span>
+          <div class="brand-title">{{ t('app.name') }}</div>
+          <div class="brand-sub is-hidden-mobile">{{ t('app.sub') }}</div>
+        </span>
+      </router-link>
+
+      <div class="topbar-actions">
+        <div v-if="isTech" ref="manageRef" class="dropdown is-right" :class="{ 'is-active': manageOpen }">
+          <div class="dropdown-trigger">
+            <button type="button" class="button is-small is-vistec-ghost" @click.stop="manageOpen = !manageOpen" :aria-expanded="manageOpen">
+              <span class="icon"><i class="mdi mdi-view-grid-outline"></i></span>
+              <span class="is-hidden-mobile">{{ t('nav.manage') }}</span>
+              <span class="icon is-small"><i class="mdi mdi-chevron-down"></i></span>
+            </button>
+          </div>
+          <div class="dropdown-menu" role="menu">
+            <div class="dropdown-content">
+              <router-link class="dropdown-item" to="/dashboard">{{ t('nav.dashboard') }}</router-link>
+              <hr class="dropdown-divider" />
+              <router-link class="dropdown-item" to="/pm">{{ t('nav.pmList') }}</router-link>
+              <router-link class="dropdown-item" to="/pm/calendar">{{ t('nav.pmCalendar') }}</router-link>
+              <hr class="dropdown-divider" />
+              <router-link class="dropdown-item" to="/assets">{{ t('nav.assetList') }}</router-link>
+              <router-link class="dropdown-item" to="/materials">{{ t('nav.materials') }}</router-link>
+              <hr class="dropdown-divider" />
+              <router-link v-if="isAdmin" class="dropdown-item" to="/admin/master">{{ t('nav.master') }}</router-link>
+              <router-link v-if="isAdmin" class="dropdown-item" to="/admin/users">{{ t('nav.users') }}</router-link>
+              <router-link class="dropdown-item" to="/admin/qr">{{ t('nav.qr') }}</router-link>
+            </div>
+          </div>
+        </div>
+
+        <a class="navbar-item topbar-link" @click="toggleLang" :title="t('profile.language')">
+          <span class="icon"><i class="mdi mdi-translate"></i></span>
+          <span class="is-hidden-mobile">{{ locale === 'th' ? 'English' : 'ภาษาไทย' }}</span>
+          <strong class="is-hidden-tablet">{{ locale === 'th' ? 'EN' : 'TH' }}</strong>
+        </a>
+
+        <template v-if="authState.user">
+          <router-link class="navbar-item topbar-link" to="/profile">
+            <span class="icon"><i class="mdi mdi-account-circle"></i></span>
+            <span class="is-hidden-mobile">{{ userName }} <span class="tag is-light ml-1" v-if="role && role !== 'user'">{{ t('roles.' + role) }}</span></span>
+          </router-link>
+          <a class="navbar-item topbar-link" @click="doLogout" :title="t('nav.logout')">
+            <span class="icon"><i class="mdi mdi-logout"></i></span>
+            <span class="is-hidden-mobile">{{ t('nav.logout') }}</span>
+          </a>
+        </template>
+        <router-link v-else class="navbar-item topbar-link" to="/login">
+          <span class="icon"><i class="mdi mdi-login"></i></span>
+          <span class="is-hidden-mobile">{{ t('nav.login') }}</span>
         </router-link>
-        <a class="navbar-item ml-auto is-hidden-desktop" @click="toggleLang" :title="t('profile.language')">
-          <strong>{{ locale === 'th' ? 'EN' : 'TH' }}</strong>
-        </a>
-        <a role="button" class="navbar-burger ml-0" :class="{ 'is-active': menuOpen }" @click="menuOpen = !menuOpen" aria-label="menu">
-          <span></span><span></span><span></span><span></span>
-        </a>
-      </div>
-      <div class="navbar-menu" :class="{ 'is-active': menuOpen }">
-        <div class="navbar-start">
-          <router-link class="navbar-item" to="/request">{{ t('nav.request') }}</router-link>
-          <router-link class="navbar-item" to="/t">{{ t('nav.track') }}</router-link>
-          <router-link v-if="authState.user" class="navbar-item" to="/my">{{ t('nav.myJobs') }}</router-link>
-          <router-link v-if="isStaff" class="navbar-item" to="/jobs">{{ t('nav.jobs') }}</router-link>
-          <router-link v-if="isTech" class="navbar-item" to="/dashboard">{{ t('nav.dashboard') }}</router-link>
-          <div v-if="isTech" class="navbar-item has-dropdown is-hoverable">
-            <a class="navbar-link">{{ t('nav.pm') }}</a>
-            <div class="navbar-dropdown">
-              <router-link class="navbar-item" to="/pm">{{ t('nav.pmList') }}</router-link>
-              <router-link class="navbar-item" to="/pm/calendar">{{ t('nav.pmCalendar') }}</router-link>
-            </div>
-          </div>
-          <div v-if="isTech" class="navbar-item has-dropdown is-hoverable">
-            <a class="navbar-link">{{ t('nav.assets') }}</a>
-            <div class="navbar-dropdown">
-              <router-link class="navbar-item" to="/assets">{{ t('nav.assetList') }}</router-link>
-              <router-link class="navbar-item" to="/materials">{{ t('nav.materials') }}</router-link>
-            </div>
-          </div>
-          <div v-if="isTech" class="navbar-item has-dropdown is-hoverable">
-            <a class="navbar-link">{{ t('nav.admin') }}</a>
-            <div class="navbar-dropdown">
-              <router-link v-if="isAdmin" class="navbar-item" to="/admin/master">{{ t('nav.master') }}</router-link>
-              <router-link v-if="isAdmin" class="navbar-item" to="/admin/users">{{ t('nav.users') }}</router-link>
-              <router-link class="navbar-item" to="/admin/qr">{{ t('nav.qr') }}</router-link>
-            </div>
-          </div>
-        </div>
-        <div class="navbar-end">
-          <a class="navbar-item is-hidden-touch" @click="toggleLang"><span class="icon"><i class="mdi mdi-translate"></i></span><span>{{ locale === 'th' ? 'English' : 'ภาษาไทย' }}</span></a>
-          <template v-if="authState.user">
-            <router-link class="navbar-item" to="/profile">
-              <span class="icon"><i class="mdi mdi-account-circle"></i></span>
-              <span>{{ userName }} <span class="tag is-light ml-1" v-if="role && role !== 'user'">{{ t('roles.' + role) }}</span></span>
-            </router-link>
-            <a class="navbar-item" @click="doLogout"><span class="icon"><i class="mdi mdi-logout"></i></span><span>{{ t('nav.logout') }}</span></a>
-          </template>
-          <router-link v-else class="navbar-item" to="/login"><span class="icon"><i class="mdi mdi-login"></i></span><span>{{ t('nav.login') }}</span></router-link>
-        </div>
       </div>
     </div>
   </nav>
@@ -88,15 +96,17 @@ const userName = computed(() => authState.profile?.displayName || authState.user
     <router-view />
   </main>
 
-  <!-- Bottom tab bar on phones / tablets -->
-  <nav class="mobile-tabbar no-print">
-    <router-link to="/"><span class="icon"><i class="mdi mdi-home"></i></span>{{ t('nav.home') }}</router-link>
-    <router-link to="/request"><span class="icon"><i class="mdi mdi-plus-circle"></i></span>{{ t('nav.request') }}</router-link>
-    <router-link v-if="isStaff" to="/jobs"><span class="icon"><i class="mdi mdi-clipboard-list"></i></span>{{ t('nav.jobs') }}</router-link>
-    <router-link v-else-if="authState.user" to="/my"><span class="icon"><i class="mdi mdi-clipboard-text-clock"></i></span>{{ t('nav.myJobs') }}</router-link>
-    <router-link to="/t"><span class="icon"><i class="mdi mdi-magnify"></i></span>{{ t('nav.track') }}</router-link>
-    <router-link v-if="authState.user" to="/profile"><span class="icon"><i class="mdi mdi-account"></i></span>{{ t('nav.profile') }}</router-link>
-    <router-link v-else to="/login"><span class="icon"><i class="mdi mdi-login"></i></span>{{ t('nav.login') }}</router-link>
+  <!-- Docked bottom tab bar on mobile and desktop -->
+  <nav class="bottom-tabbar no-print" aria-label="Primary navigation">
+    <div class="bottom-tabbar-inner">
+      <router-link to="/" exact-active-class="is-tab-active"><span class="icon"><i class="mdi mdi-home"></i></span><span>{{ t('nav.home') }}</span></router-link>
+      <router-link to="/request" active-class="is-tab-active"><span class="icon"><i class="mdi mdi-plus-circle"></i></span><span>{{ t('nav.request') }}</span></router-link>
+      <router-link v-if="isStaff" to="/jobs" active-class="is-tab-active"><span class="icon"><i class="mdi mdi-clipboard-list"></i></span><span>{{ t('nav.jobs') }}</span></router-link>
+      <router-link v-else-if="authState.user" to="/my" active-class="is-tab-active"><span class="icon"><i class="mdi mdi-clipboard-text-clock"></i></span><span>{{ t('nav.myJobs') }}</span></router-link>
+      <router-link to="/t" active-class="is-tab-active"><span class="icon"><i class="mdi mdi-magnify"></i></span><span>{{ t('nav.track') }}</span></router-link>
+      <router-link v-if="authState.user" to="/profile" active-class="is-tab-active"><span class="icon"><i class="mdi mdi-account"></i></span><span>{{ t('nav.profile') }}</span></router-link>
+      <router-link v-else to="/login" active-class="is-tab-active"><span class="icon"><i class="mdi mdi-login"></i></span><span>{{ t('nav.login') }}</span></router-link>
+    </div>
   </nav>
 
   <div style="position:fixed;top:4.5rem;right:1rem;left:1rem;z-index:100;pointer-events:none" class="no-print">

@@ -91,10 +91,23 @@ export async function changeEmail(current, newEmail) {
 }
 export const logout = () => signOut(auth)
 
-/** Turn Firebase auth errors into a friendly message key / text */
-export function authErrorMessage(e, t) {
+/** The server's reason, e.g. "Invalid IdP response/credential: … AADSTS7000222 …" from "Firebase: <reason> (auth/x)." */
+const errorDetail = (e) => String(e?.message || '').replace(/^Firebase:\s*/, '').replace(/\s*\(auth\/[^)]*\)\.?$/, '').trim()
+
+/**
+ * Turn Firebase auth errors into a friendly message key / text.
+ * `oauth` = the error came from Microsoft / Google (sign-in or linking). There, auth/invalid-credential
+ * means the provider rejected the response (often the Microsoft client secret in Firebase Console),
+ * not a wrong password, so show the provider's reason instead.
+ */
+export function authErrorMessage(e, t, { oauth = false } = {}) {
   if (e?.code === 'auth/account-exists-with-different-credential' || e?.code === 'auth/credential-already-in-use') {
     return t('auth.accountExists', { methods: e.customData?.email || '' })
+  }
+  if (oauth && e?.code === 'auth/invalid-credential') {
+    console.warn('OAuth sign-in failed', e)
+    const detail = errorDetail(e)
+    return t('auth.providerFailed', { detail: detail && detail !== 'Error' ? detail : e.code })
   }
   const map = {
     'auth/invalid-credential': 'auth.badCredential',

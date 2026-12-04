@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive, computed, watch } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { siteList, buildingList, jobTypeList, areasOf, buildingsOf, master } from '../../stores/master.js'
 import { saveItem, deleteItem, seedDefaults } from '../../services/master.js'
@@ -52,6 +52,9 @@ async function save() {
   if (!d.nameTh) return toast(t('err.required'), 'is-warning')
   try { await saveItem(e.coll, e.id, d); editing.value = null; toast(t('common.saved')) } catch (err) { toastError(err) }
 }
+function onKey(e) { if (e.key === 'Escape' && editing.value) editing.value = null }
+onMounted(() => document.addEventListener('keydown', onKey))
+onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 async function del(row) {
   if (!confirm(`${t('common.delete')} "${ln(row)}"?`)) return
   try { await deleteItem(tab.value, row.id) } catch (err) { toastError(err) }
@@ -107,30 +110,43 @@ async function seed() {
       <div v-if="tab !== 'areas' || bSel">
         <button class="button is-primary is-small mb-3" @click="edit(null)"><span class="icon"><i class="mdi mdi-plus"></i></span><span>{{ $t('common.add') }}</span></button>
 
-        <form v-if="editing" class="box has-background-vistec-soft" @submit.prevent="save">
-          <div class="columns is-multiline is-mobile">
-            <div v-for="f in fields[editing.coll]" :key="f" class="column" :class="['nameTh', 'nameEn'].includes(f) ? 'is-12-mobile is-6-tablet' : 'is-6-mobile is-3-tablet'">
-              <label class="label is-small">{{ label(f) }}</label>
-              <div v-if="f === 'siteId'" class="select is-small is-fullwidth"><select v-model="editing.data.siteId">
-                <option value="">-</option>
-                <option v-for="s in siteList" :key="s.id" :value="s.id">{{ ln(s) }}</option>
-              </select></div>
-              <div v-else-if="f === 'parentId'" class="select is-small is-fullwidth"><select v-model="editing.data.parentId">
-                <option value="">- ({{ $t('master.isGroup') }})</option>
-                <option v-for="g in assetGroups.filter((g) => g.id !== editing.id)" :key="g.id" :value="g.id">{{ ln(g) }}</option>
-              </select></div>
-              <label v-else-if="f === 'active'" class="checkbox"><input type="checkbox" v-model="editing.data.active" /> {{ $t('common.active') }}</label>
-              <input v-else class="input is-small" v-model="editing.data[f]" :type="['lat', 'lng', 'order'].includes(f) ? 'number' : 'text'" step="any" />
-            </div>
-          </div>
-          <MapPicker v-if="showMap && editing.coll === 'buildings'" v-model:lat="editing.data.lat" v-model:lng="editing.data.lng" :center="mapCenter" :others="mapOthers" class="mb-3" />
-          <div class="buttons">
-            <button class="button is-primary is-small">{{ $t('common.save') }}</button>
-            <button v-if="editing.coll === 'buildings'" type="button" class="button is-small is-light" @click="here"><span class="icon"><i class="mdi mdi-crosshairs-gps"></i></span><span>{{ $t('master.useMyLocation') }}</span></button>
-            <button v-if="editing.coll === 'buildings'" type="button" class="button is-small is-light" :class="{ 'is-primary': showMap }" @click="showMap = !showMap"><span class="icon"><i class="mdi mdi-map-search"></i></span><span>{{ $t('master.pickOnMap') }}</span></button>
-            <button type="button" class="button is-small is-text" @click="editing = null">{{ $t('common.cancel') }}</button>
-          </div>
-        </form>
+        <div v-if="editing" class="modal is-active">
+          <div class="modal-background"></div>
+          <form class="modal-card" @submit.prevent="save">
+            <header class="modal-card-head">
+              <p class="modal-card-title is-size-6 has-text-weight-semibold">{{ editing.id ? $t('common.edit') : $t('common.add') }}</p>
+              <button type="button" class="delete" :aria-label="$t('common.close')" @click="editing = null"></button>
+            </header>
+            <section class="modal-card-body">
+              <div class="columns is-multiline is-mobile">
+                <div v-for="f in fields[editing.coll]" :key="f" class="column" :class="['nameTh', 'nameEn'].includes(f) ? 'is-12-mobile is-6-tablet' : 'is-6-mobile is-3-tablet'">
+                  <label class="label is-small">{{ label(f) }}</label>
+                  <div v-if="f === 'siteId'" class="select is-small is-fullwidth"><select v-model="editing.data.siteId">
+                    <option value="">-</option>
+                    <option v-for="s in siteList" :key="s.id" :value="s.id">{{ ln(s) }}</option>
+                  </select></div>
+                  <div v-else-if="f === 'parentId'" class="select is-small is-fullwidth"><select v-model="editing.data.parentId">
+                    <option value="">- ({{ $t('master.isGroup') }})</option>
+                    <option v-for="g in assetGroups.filter((g) => g.id !== editing.id)" :key="g.id" :value="g.id">{{ ln(g) }}</option>
+                  </select></div>
+                  <label v-else-if="f === 'active'" class="checkbox"><input type="checkbox" v-model="editing.data.active" /> {{ $t('common.active') }}</label>
+                  <input v-else class="input is-small" v-model="editing.data[f]" :type="['lat', 'lng', 'order'].includes(f) ? 'number' : 'text'" step="any" />
+                </div>
+              </div>
+              <MapPicker v-if="showMap && editing.coll === 'buildings'" v-model:lat="editing.data.lat" v-model:lng="editing.data.lng" :center="mapCenter" :others="mapOthers" class="mb-3" />
+              <div v-if="editing.coll === 'buildings'" class="buttons">
+                <button type="button" class="button is-small is-light" @click="here"><span class="icon"><i class="mdi mdi-crosshairs-gps"></i></span><span>{{ $t('master.useMyLocation') }}</span></button>
+                <button type="button" class="button is-small is-light" :class="{ 'is-primary': showMap }" @click="showMap = !showMap"><span class="icon"><i class="mdi mdi-map-search"></i></span><span>{{ $t('master.pickOnMap') }}</span></button>
+              </div>
+            </section>
+            <footer class="modal-card-foot">
+              <div class="buttons">
+                <button class="button is-primary is-small">{{ $t('common.save') }}</button>
+                <button type="button" class="button is-small is-text" @click="editing = null">{{ $t('common.cancel') }}</button>
+              </div>
+            </footer>
+          </form>
+        </div>
 
         <div class="table-container">
           <table class="table is-fullwidth is-hoverable is-size-7">

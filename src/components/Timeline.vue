@@ -1,8 +1,8 @@
 <script setup>
 import { useI18n } from 'vue-i18n'
 import { fmtDate } from '../i18n/index.js'
-defineProps({ events: Array, staff: Boolean, undoable: { type: Set, default: null } })
-defineEmits(['undo'])
+defineProps({ events: Array, staff: Boolean, undoable: { type: Set, default: null }, deletable: { type: Set, default: null } })
+defineEmits(['undo', 'delete'])
 const { t } = useI18n()
 function title(e) {
   switch (e.type) {
@@ -28,6 +28,7 @@ function title(e) {
       <p v-if="e.note && e.type !== 'photo'" style="white-space:pre-line" :style="e.undone ? 'text-decoration:line-through' : ''">{{ e.note }}</p>
       <p v-if="staff && e.undone" class="is-size-7 has-text-danger"><i class="mdi mdi-undo"></i> {{ $t('undo.done', { name: e.undone.byName || '-', at: fmtDate(e.undone.at) }) }}</p>
       <button v-if="undoable?.has(e.id)" class="button is-small is-text has-text-danger px-0" @click="$emit('undo', e)"><span class="icon"><i class="mdi mdi-undo"></i></span><span>{{ $t('undo.button') }}</span></button>
+      <button v-if="deletable?.has(e.id)" class="button is-small is-text has-text-danger px-0" @click="$emit('delete', e)"><span class="icon"><i class="mdi mdi-delete-outline"></i></span><span>{{ $t('undo.deleteComment') }}</span></button>
     </li>
   </ul>
 </template>

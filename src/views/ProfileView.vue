@@ -51,7 +51,7 @@ async function link(id) {
     if (id === 'password') { if (pw.value.length < 6) return; await linkPassword(pw.value); pw.value = '' }
     else await linkProvider(id)
     await syncProviders(); toast(t('profile.linkedOk'))
-  } catch (e) { const m = authErrorMessage(e, t); if (m) toast(m, 'is-danger', 8000) } finally { busy.value = '' }
+  } catch (e) { const m = authErrorMessage(e, t, { oauth: id !== 'password' }); if (m) toast(m, 'is-danger', 15000) } finally { busy.value = '' }
 }
 /* e-mail / password account: change the password or the e-mail (both re-check the current password) */
 const panel = ref('') // '' | 'password' | 'email'

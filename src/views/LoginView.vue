@@ -17,11 +17,11 @@ const busy = ref(''); const msg = ref(''); const err = ref('')
 const next = () => router.replace(route.query.next || '/')
 watch(() => authState.user, (u) => { if (u) next() }, { immediate: true })
 
-async function run(key, fn) {
+async function run(key, fn, opts) {
   busy.value = key; err.value = ''; msg.value = ''
-  try { await fn() } catch (e) { const m = authErrorMessage(e, t); if (m) err.value = m } finally { busy.value = '' }
+  try { await fn() } catch (e) { const m = authErrorMessage(e, t, opts); if (m) err.value = m } finally { busy.value = '' }
 }
-const oauth = (id) => run(id, () => signInWith(id))
+const oauth = (id) => run(id, () => signInWith(id), { oauth: true })
 const submit = () => run('email', async () => {
   if (mode.value === 'register') { await registerEmail(email.value, password.value, name.value); toast(t('auth.verifySent')) }
   else await loginEmail(email.value, password.value)

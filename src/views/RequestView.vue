@@ -238,11 +238,11 @@ async function copy() { try { await navigator.clipboard.writeText(trackUrl.value
         </div>
 
         <div class="field">
-          <label class="checkbox"><input type="checkbox" v-model="form.pdpa" /> {{ $t('request.pdpa') }}</label>
+          <label class="checkbox"><input type="checkbox" v-model="form.pdpa" required /> {{ $t('request.pdpa') }}</label>
         </div>
 
         <div v-if="err" class="notification is-danger is-light">{{ err }}</div>
-        <button class="button is-primary is-medium is-fullwidth" :class="{ 'is-loading': busy }" :disabled="busy">
+        <button class="button is-primary is-medium is-fullwidth" :class="{ 'is-loading': busy }" :disabled="busy || !form.pdpa">
           <span class="icon"><i class="mdi mdi-send"></i></span><span>{{ $t('request.submit') }}</span>
         </button>
       </form>

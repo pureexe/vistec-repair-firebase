@@ -34,13 +34,19 @@ function set(p) {
 onMounted(() => {
   const has = valid(lat.value) && valid(lng.value)
   const start = has ? { lat: Number(lat.value), lng: Number(lng.value) } : props.center || DEFAULT
-  map = L.map(el.value, { scrollWheelZoom: false }).setView(start, has ? 17 : 16)
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  map = L.map(el.value, { scrollWheelZoom: false }).setView(start, has ? 18 : 17)
+  const satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 19, attribution: 'Tiles &copy; Esri'
+  })
+  const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
-  }).addTo(map)
+  })
+  satellite.addTo(map)
+  L.control.layers({ Satellite: satellite, Map: osm }, null, { position: 'topright' }).addTo(map)
   for (const o of props.others) if (valid(o.lat) && valid(o.lng)) L.marker([o.lat, o.lng], { icon: otherIcon, interactive: true }).bindTooltip(o.name).addTo(map)
   if (has) place(start)
   map.on('click', (e) => { place(e.latlng); set(e.latlng) })
+  setTimeout(() => map?.invalidateSize(), 50)
 })
 // typed in the boxes or "use my location" → move the pin there
 watch([lat, lng], ([a, b]) => {

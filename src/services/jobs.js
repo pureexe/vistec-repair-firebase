@@ -1,10 +1,10 @@
 import {
   ref as dbRef, push, update, runTransaction, onValue, query, orderByChild, equalTo, limitToLast, serverTimestamp, get,
-  startAt, endAt, endBefore
+  startAt, endAt
 } from 'firebase/database'
 import { db } from '../firebase.js'
 import { toArray, normalizeJobNo, assigneeKeyString, JOB_PREFIX } from './util.js'
-import { uploadJobPhoto } from './images.js'
+import { uploadJobPhoto, deleteJobPhotoBlob } from './images.js'
 import { jobIndex, jobIndexQuery } from './jobIndex.js'
 
 // Fields of a job that are mirrored to the public /tracking/{jobNo} node (no personal data!)
@@ -129,15 +129,48 @@ function legacySnapshot(ev, events) {
 }
 const hasSnapshot = (e) => e.undo != null || (e.type === 'status' && !!e.from)
 
+/** Permanently delete a job (admin) along with its tracking node, events, assignments, PM link, and photos. */
+export async function deleteJob(job) {
+  const updates = {
+    [`jobs/${job.id}`]: null,
+    [`tracking/${job.jobNo}`]: null,
+    [`jobEvents/${job.id}`]: null
+  }
+  for (const k of Object.keys(job.assignees || {})) updates[`assignments/${k}/${job.id}`] = null
+  if (job.pm?.planId && job.pm?.at) updates[`pmPlans/${job.pm.planId}/jobs/${job.pm.at}`] = null
+  const storagePhotos = []
+  for (const [pid, p] of Object.entries(job.photos || {})) {
+    if (p?.store === 'rtdb') updates[`jobPhotos/${job.id}/${pid}`] = null
+    else if (p?.path) storagePhotos.push([pid, p])
+  }
+  await update(dbRef(db), updates)
+  await Promise.all(storagePhotos.map(([pid, p]) => deleteJobPhotoBlob(job.id, pid, p)))
+}
+
+/** Permanently delete a pure comment event (admin) from the internal log and, if public, from tracking. */
+export async function deleteComment(job, ev) {
+  const updates = { [`jobEvents/${job.id}/${ev.id}`]: null }
+  if (ev.public) updates[`tracking/${job.jobNo}/timeline/${ev.id}`] = null
+  await update(dbRef(db), updates)
+}
+
+const isPureComment = (e) => e.type === 'comment' && (!e.undo || e.undo === '{}')
+
 /**
- * Event ids an admin may undo: app events with a snapshot, not undone yet. A change of the job (status, hold,
- * assignee …) only while no later change is still standing, so undoing never overwrites a newer one; comments any time.
+ * Event ids an admin may undo: app events with a snapshot, not undone yet, excluding pure comments
+ * (pure comments are deleted instead). A change of the job (status, hold, assignee …) only while no
+ * later change is still standing, so undoing never overwrites a newer one.
  */
 export function undoableIds(events) {
   // a "comment" can carry a change too (priority), so look at the snapshot, not only the type
   const isChange = (e) => !['comment', 'photo'].includes(e.type) || (e.undo && e.undo !== '{}')
   const last = events.filter((e) => !e.undone && isChange(e)).sort((a, b) => (a.at || 0) - (b.at || 0)).at(-1)
-  return new Set(events.filter((e) => !e.undone && !e.imported && hasSnapshot(e) && (!isChange(e) || e.id === last?.id)).map((e) => e.id))
+  return new Set(events.filter((e) => !e.undone && !e.imported && !isPureComment(e) && hasSnapshot(e) && (!isChange(e) || e.id === last?.id)).map((e) => e.id))
+}
+
+/** Pure comment event ids an admin may permanently delete (app-created, already-undone, or imported). */
+export function deletableIds(events) {
+  return new Set(events.filter(isPureComment).map((e) => e.id))
 }
 
 function publicValue(k, v) {
@@ -217,22 +250,36 @@ export const JOBS_PAGE = 50
  * Live listener for one page of jobs, newest first. filter = { site, building, status: 'all'|'open'|<status> };
  * cursor = null for the first page, else the `next` from the previous page. cb({ jobs, next }) — next is null on the last page.
  */
-export function listenJobsPage(filter, cursor, cb, err) {
+function pageQuery(filter, cursor) {
   const { field, prefix } = jobIndexQuery(filter)
   const path = field === 'createdAt' ? 'createdAt' : `idx/${field}`
   const cons = [orderByChild(path)]
   if (prefix) cons.push(startAt(prefix))
-  if (cursor) cons.push(endBefore(cursor.v, cursor.k))
+  // endBefore(v, k) + limitToLast(n) returns only n-1 rows from the server, which hid the
+  // "is there a next page" row from page 2 on. Use an inclusive endAt and drop the cursor row here.
+  if (cursor) cons.push(endAt(cursor.v, cursor.k))
   else if (prefix) cons.push(endAt(prefix + '\uf8ff'))
-  cons.push(limitToLast(JOBS_PAGE + 1))
-  return onValue(query(dbRef(db, 'jobs'), ...cons), (s) => {
-    const rows = []
-    s.forEach((c) => { rows.unshift({ id: c.key, ...c.val() }) }) // ascending → newest first
-    const jobs = rows.slice(0, JOBS_PAGE)
-    const last = jobs.at(-1)
-    const v = (j) => (field === 'createdAt' ? j.createdAt : j.idx?.[field])
-    cb({ jobs, next: rows.length > JOBS_PAGE && last ? { v: v(last), k: last.id } : null })
-  }, err || ((e) => console.warn(e)))
+  cons.push(limitToLast(JOBS_PAGE + (cursor ? 2 : 1)))
+  return { q: query(dbRef(db, 'jobs'), ...cons), field }
+}
+
+function parsePage(s, field, cursor) {
+  const rows = []
+  s.forEach((c) => { if (!cursor || c.key !== cursor.k) rows.unshift({ id: c.key, ...c.val() }) }) // ascending → newest first
+  const jobs = rows.slice(0, JOBS_PAGE)
+  const last = jobs.at(-1)
+  const v = (j) => (field === 'createdAt' ? j.createdAt : j.idx?.[field])
+  return { jobs, next: rows.length > JOBS_PAGE && last ? { v: v(last), k: last.id } : null }
+}
+
+export function listenJobsPage(filter, cursor, cb, err) {
+  const { q, field } = pageQuery(filter, cursor)
+  return onValue(q, (s) => cb(parsePage(s, field, cursor)), err || ((e) => console.warn(e)))
+}
+
+export async function getJobsPage(filter, cursor) {
+  const { q, field } = pageQuery(filter, cursor)
+  return parsePage(await get(q), field, cursor)
 }
 
 /** Exact lookup by job number (WO2026-0123, VR2026-0001) across all jobs. */

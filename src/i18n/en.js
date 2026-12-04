@@ -3,7 +3,7 @@ export default {
   nav: {
     home: 'Home', request: 'Report', track: 'Track', myJobs: 'My jobs', jobs: 'All jobs',
     dashboard: 'Dashboard', admin: 'Admin', master: 'Master data', users: 'Users', qr: 'QR codes',
-    profile: 'Profile', login: 'Sign in', logout: 'Sign out', more: 'More',
+    profile: 'Profile', guide: 'Guide', login: 'Sign in', logout: 'Sign out', more: 'More', manage: 'Manage',
     pm: 'Maintenance', pmList: 'PM plans', pmCalendar: 'PM calendar', assets: 'Assets', assetList: 'Machines & equipment', materials: 'Materials & spare parts'
   },
   common: {
@@ -18,9 +18,11 @@ export default {
   home: {
     heroTitle: 'Report a problem. Follow every step.',
     heroText: 'Report building, electrical, air-con, plumbing, IT and other issues on campus. Get a tracking number and an e-mail whenever the status changes.',
-    startRequest: 'Report now', trackTitle: 'Track a job', trackPlaceholder: 'Enter your job no., e.g. VR2026-0001',
+    startRequest: 'Report now', signInToReport: 'Sign in to report', trackTitle: 'Track a job', trackPlaceholder: 'Enter your job no., e.g. VR2026-0001',
     feat1: 'Uses your phone GPS to fill in the location', feat2: 'E-mail on every status change',
-    feat3: 'See the expected finish date — and why, if it is delayed'
+    feat3: 'See the expected finish date — and why, if it is delayed',
+    myActiveJobs: 'My active jobs', noJobs: 'No active jobs reported or assigned', viewAll: 'View all',
+    roleReported: 'Reported', roleAssigned: 'Assigned'
   },
   auth: {
     title: 'Sign in', subtitle: 'VISTEC staff and students: please use your VISTEC Microsoft account',
@@ -32,6 +34,7 @@ export default {
     finishing: 'Signing you in…', confirmEmail: 'Please re-enter the e-mail you requested the link for',
     verifySent: 'Verification e-mail sent. Please verify your address.', displayName: 'Full name',
     accountExists: 'This e-mail already signed in with another method ({methods}). Sign in that way first, then link this method in your profile.',
+    providerFailed: 'Microsoft / Google rejected the sign-in: {detail} — AADSTS7000215 or AADSTS7000222 means the Microsoft client secret in Firebase Console → Authentication → Sign-in method → Microsoft is wrong or expired; an administrator must create a new one in Azure and paste it into Firebase.',
     badCredential: 'Invalid e-mail or password',
     emailInUse: 'This e-mail is already registered — please sign in instead.',
     invalidEmail: 'That e-mail address is not valid', tooMany: 'Too many attempts. Please wait a moment and try again', recentLogin: 'Please sign out and sign in again before doing this',
@@ -43,6 +46,11 @@ export default {
     noMethods: 'No sign-in method is enabled for this deployment. An administrator must turn one on in Firebase Console → Authentication and in the VITE_AUTH_* settings.',
     needLogin: 'Please sign in before reporting so we can contact you and e-mail status updates.',
     contractorHint: 'External contractors: use the e-mail the admin invited and choose "E-mail me a sign-in link".'
+  },
+  guide: {
+    title: 'User guides', user: 'Reporter', technician: 'Technician / staff', contractor: 'Contractor', admin: 'Administrator',
+    userHint: 'Report a problem, add photos, use GPS and track the job', technicianHint: 'Take jobs, update status, put on hold, close, issue materials, PM',
+    contractorHint: 'First sign-in and updating the jobs assigned to you', adminHint: 'Users and roles, master data, undo and deleting jobs'
   },
   profile: {
     title: 'My profile', phone: 'Phone', department: 'Department / School', company: 'Company',
@@ -83,8 +91,8 @@ export default {
   track: {
     title: 'Track repair', notFound: 'Job number not found. Please check and try again.', lookup: 'Check',
     expected: 'Expected completion', expectedUnknown: 'Not set yet — staff will update after assessing the job',
-    onHoldTitle: 'This job is on hold', timeline: 'Progress', reported: 'Reported', updated: 'Last update', live: 'Live',
-    share: 'Share tracking link'
+    onHoldTitle: 'This job is on hold', timeline: 'Progress', reported: 'Reported', updated: 'Last update',
+    share: 'Share tracking link', recent: 'Recent lookups'
   },
   event: {
     created: 'Request received', status: 'Status changed to "{to}"', assign: 'Assigned to {to}', unassign: '{from} removed from the job', expected: 'Expected completion date set',
@@ -104,7 +112,8 @@ export default {
     title: 'Actions', assign: 'Assign', assignTo: 'Assign to', add: 'Add', addAssignee: 'Add staff to this job', removeAssignee: 'Remove {name} from this job?', start: 'Start work', hold: 'Put on hold',
     resume: 'Resume', complete: 'Close job (completed)', cancelJob: 'Cancel job', reopen: 'Reopen',
     setExpected: 'Set expected completion date', expectedNote: 'Note to reporter', priority: 'Priority',
-    reason: 'Reason', confirmCancel: 'Cancel this job?', workDone: 'Work performed', notifyNote: 'The reporter is e-mailed automatically'
+    reason: 'Reason', confirmCancel: 'Cancel this job?', workDone: 'Work performed', notifyNote: 'The reporter is e-mailed automatically',
+    deleteJob: 'Delete job permanently', confirmDelete: 'Permanently delete {jobNo}? (The job, history, and tracking link will be removed and cannot be undone.)', deleted: 'Job deleted'
   },
   dashboard: {
     title: 'Repair overview', thisMonth: 'This month', lastMonth: 'Last month', total: 'All time', open: 'Open',
@@ -160,7 +169,8 @@ export default {
   cpfm: { overwritten: 'This record comes from the old CPFM system. The next import overwrites changes made here (edit it in CPFM until CPFM is switched off).' },
   undo: {
     button: 'Undo this action', confirm: 'Undo this action and put the job back as it was? (It disappears from the public tracking page.)',
-    done: 'Undone by {name} · {at}'
+    done: 'Undone by {name} · {at}',
+    deleteComment: 'Delete comment', confirmDeleteComment: 'Permanently delete this comment? (It will be removed from both the internal log and the public tracking page.)'
   },
   err: {
     required: 'Please fill in all required fields', pdpa: 'Please accept the PDPA consent', permission: 'You do not have permission to view this page',

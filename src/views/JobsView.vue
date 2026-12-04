@@ -1,19 +1,40 @@
 <script setup>
 import { ref, computed, watch, onBeforeUnmount } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 import { isTech, assigneeKeys } from '../stores/auth.js'
-import { listenJobsPage, listenAssignedJobs, findJobs, JOBS_PAGE } from '../services/jobs.js'
-import { activeSites, activeBuildings, buildingsOf, master } from '../stores/master.js'
-import { ln } from '../i18n/index.js'
-import { STATUSES, OPEN_STATUSES } from '../services/util.js'
+import { listenJobsPage, getJobsPage, listenAssignedJobs, findJobs, JOBS_PAGE } from '../services/jobs.js'
+import { activeSites, activeBuildings, buildingsOf, master, placeName } from '../stores/master.js'
+import { ln, fmtDate } from '../i18n/index.js'
+import { STATUSES, OPEN_STATUSES, normalizeJobNo } from '../services/util.js'
 import { toastError } from '../stores/toast.js'
 import JobCard from '../components/JobCard.vue'
+import StatusTag from '../components/StatusTag.vue'
 
-const status = ref('open') // 'open' | 'all' | a status
-const site = ref('')
-const building = ref('')
+const router = useRouter()
+const route = useRoute()
+
+const VALID_STATUSES = ['open', 'all', ...STATUSES]
+function readHash(hash = route.hash) {
+  const sp = new URLSearchParams((hash || '').replace(/^#/, ''))
+  const st = sp.get('status') || sp.get('type') || 'open'
+  const p = Math.max(1, parseInt(sp.get('page') || '1', 10) || 1)
+  return {
+    status: VALID_STATUSES.includes(st) ? st : 'open',
+    site: sp.get('site') || '',
+    building: sp.get('building') || '',
+    q: sp.get('search') || '',
+    mine: sp.get('mine') === '1' || sp.get('mine') === 'true',
+    page: p
+  }
+}
+
+const init = readHash()
+const status = ref(init.status) // 'open' | 'all' | a status
+const site = ref(init.site)
+const building = ref(init.building)
 const buildings = computed(() => buildingsOf(site.value, activeBuildings.value))
-const q = ref('')
-const mine = ref(false)
+const q = ref(init.q)
+const mine = ref(init.mine)
 const found = ref(null) // result of a job-number / tracking-code search, null = not searching
 
 // Staff browse every job page by page (the database does the filtering). Contractors and
@@ -24,6 +45,7 @@ const paged = computed(() => isTech.value && !mine.value)
 const page = ref(null) // { jobs, next }
 const cursors = ref([null]) // cursor of every page visited, so "previous" works
 let unsubPage = () => {}
+let loadToken = 0
 function loadPage() {
   unsubPage()
   page.value = null
@@ -31,10 +53,64 @@ function loadPage() {
   unsubPage = listenJobsPage({ site: site.value, building: building.value, status: status.value }, cursors.value.at(-1),
     (p) => (page.value = p), (e) => { toastError(e); page.value = { jobs: [], next: null } })
 }
-function restart() { cursors.value = [null]; found.value = null; loadPage() }
+async function jumpToPage(targetPage) {
+  const token = ++loadToken
+  unsubPage()
+  page.value = null
+  cursors.value = [null]
+  found.value = null
+  if (!paged.value) return
+  const filter = { site: site.value, building: building.value, status: status.value }
+  try {
+    for (let i = 1; i < targetPage; i++) {
+      const res = await getJobsPage(filter, cursors.value.at(-1))
+      if (token !== loadToken) return
+      if (!res.next) break
+      cursors.value.push(res.next)
+    }
+  } catch (e) { toastError(e) }
+  if (token === loadToken) loadPage()
+}
+
+let skipInitialRestart = init.page > 1
+function restart() {
+  if (skipInitialRestart) { skipInitialRestart = false; jumpToPage(init.page); return }
+  loadToken++
+  cursors.value = [null]
+  found.value = null
+  loadPage()
+}
 watch([status, site, building, paged], restart, { immediate: true })
 const nextPage = () => { cursors.value.push(page.value.next); loadPage(); window.scrollTo(0, 0) }
 const prevPage = () => { cursors.value.pop(); loadPage(); window.scrollTo(0, 0) }
+
+/* ---------- URL hash sync ---------- */
+const pageNo = computed(() => cursors.value.length)
+function buildHash() {
+  const sp = new URLSearchParams()
+  if (status.value !== 'open') sp.set('status', status.value)
+  if (site.value) sp.set('site', site.value)
+  if (building.value) sp.set('building', building.value)
+  if (q.value.trim()) sp.set('search', q.value.trim())
+  if (mine.value) sp.set('mine', '1')
+  if (paged.value && pageNo.value > 1) sp.set('page', String(pageNo.value))
+  const s = sp.toString()
+  return s ? '#' + s : ''
+}
+watch([status, site, building, q, mine, pageNo, paged], () => {
+  const next = buildHash()
+  if (route.hash !== next) router.replace({ hash: next })
+})
+watch(() => route.hash, (h) => {
+  if (h === buildHash()) return
+  const parsed = readHash(h)
+  status.value = parsed.status
+  site.value = parsed.site
+  building.value = parsed.building
+  q.value = parsed.q
+  mine.value = parsed.mine
+  if (parsed.page !== pageNo.value) jumpToPage(parsed.page)
+})
 
 /* ---------- full-list mode ---------- */
 const own = ref(null)
@@ -78,7 +154,8 @@ const shown = computed(() => {
   if (found.value) return found.value
   return (paged.value ? page.value?.jobs || [] : ownFiltered.value).filter(textMatch)
 })
-const pageNo = computed(() => cursors.value.length)
+const isOverdue = (j) => j.expectedDate && j.expectedDate < Date.now() && !['completed', 'cancelled'].includes(j.status)
+if (normalizeJobNo(q.value)) search()
 </script>
 
 <template>
@@ -127,11 +204,62 @@ const pageNo = computed(() => cursors.value.length)
 
       <p v-if="loading"><i class="mdi mdi-loading mdi-spin"></i> {{ $t('common.loading') }}</p>
       <p v-else-if="!shown.length" class="has-text-grey">{{ $t('jobs.empty') }}</p>
-      <div class="columns is-multiline">
-        <div class="column is-6-tablet is-4-widescreen" v-for="j in shown" :key="j.id">
-          <router-link :to="'/jobs/' + j.id" class="has-text-dark"><JobCard :job="j" show-reporter /></router-link>
+      <template v-else>
+        <!-- Desktop / tablet: scannable table -->
+        <div class="box p-0 is-hidden-mobile" style="overflow-x:auto">
+          <table class="table is-fullwidth is-hoverable is-size-7 mb-0">
+            <thead>
+              <tr>
+                <th>{{ $t('request.jobNo') }}</th>
+                <th class="has-text-centered">{{ $t('asset.type') }}</th>
+                <th>{{ $t('jobs.detail') }}</th>
+                <th>{{ $t('request.building') }}</th>
+                <th>{{ $t('jobs.reporter') }} / {{ $t('jobs.assignee') }}</th>
+                <th>{{ $t('asset.status') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="j in shown" :key="j.id" style="cursor:pointer" @click="router.push('/jobs/' + j.id)">
+                <td style="white-space:nowrap">
+                  <router-link :to="'/jobs/' + j.id" class="has-text-weight-bold has-text-primary" @click.stop>{{ j.jobNo }}</router-link>
+                  <span v-if="j.priority === 'urgent'" class="tag is-danger is-small ml-1">{{ $t('priority.urgent') }}</span>
+                  <div class="has-text-grey">{{ fmtDate(j.createdAt) }}</div>
+                </td>
+                <td class="has-text-centered" style="width:3rem" :title="ln(master.jobTypes[j.jobTypeId])">
+                  <span class="icon is-medium has-text-primary">
+                    <i class="mdi mdi-24px" :class="master.jobTypes[j.jobTypeId]?.icon || 'mdi-wrench'"></i>
+                  </span>
+                </td>
+                <td style="max-width:340px">
+                  <div style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">{{ j.description }}</div>
+                </td>
+                <td :title="placeName(j)">
+                  <div>{{ ln(master.buildings[j.buildingId]) || '-' }}</div>
+                  <div v-if="j.locationDetail" class="has-text-grey">{{ j.locationDetail }}</div>
+                </td>
+                <td>
+                  <div><i class="mdi mdi-account has-text-grey"></i> {{ j.reporter?.name || '-' }}</div>
+                  <div class="has-text-grey"><i class="mdi mdi-account-hard-hat"></i> {{ j.assigneeName || $t('jobs.unassigned') }}</div>
+                </td>
+                <td style="white-space:nowrap">
+                  <StatusTag :status="j.status" />
+                  <div v-if="j.expectedDate" class="mt-1" :class="isOverdue(j) ? 'has-text-danger has-text-weight-bold' : 'has-text-grey'">
+                    <i class="mdi mdi-calendar-check"></i> {{ fmtDate(j.expectedDate, false) }}
+                    <template v-if="isOverdue(j)"> ({{ $t('jobs.overdue') }})</template>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-      </div>
+
+        <!-- Mobile: stacked cards -->
+        <div class="is-hidden-tablet">
+          <router-link v-for="j in shown" :key="j.id" :to="'/jobs/' + j.id" class="has-text-dark is-block">
+            <JobCard :job="j" show-reporter />
+          </router-link>
+        </div>
+      </template>
 
       <nav v-if="paged && !found && page && (pageNo > 1 || page.next)" class="is-flex is-justify-content-center is-align-items-center mt-3" style="gap:.75rem">
         <button class="button" :disabled="pageNo <= 1" @click="prevPage"><span class="icon"><i class="mdi mdi-chevron-left"></i></span><span>{{ $t('common.prev') }}</span></button>

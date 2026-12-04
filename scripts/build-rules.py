@@ -315,13 +315,16 @@ rules = {
 
     "jobEvents": {"$jobId": {
       ".read": f"{TECH} || {assignee(JOB_OF)}",
+      ".write": f"{ADMIN} && !newData.exists()",
       "$eventId": {
-        # append-only; new root is newData.parent().parent().parent()
-        ".write": f"{AUTH} && !data.exists() && newData.child('byUid').val() == auth.uid && ("
+        # append-only, except admin may delete pure comment events
+        ".write": f"({AUTH} && !data.exists() && newData.child('byUid').val() == auth.uid && ("
                   f"{TECH}"
                   f" || ({CONTRACTOR} && {assignee(NEW_JOB_OF_EVENT)})"
                   f" || (newData.parent().parent().parent().child('jobs').child($jobId).child('reporterUid').val() == auth.uid"
-                  f"     && newData.child('public').val() == true && newData.child('type').val().matches(/^(created|comment)$/)))",
+                  f"     && newData.child('public').val() == true && newData.child('type').val().matches(/^(created|comment)$/))))"
+                  f" || ({ADMIN} && !newData.exists() && data.child('type').val() == 'comment'"
+                  f"     && (!data.child('undo').exists() || data.child('undo').val() == '{{}}'))",
         ".validate": "newData.hasChildren(['at', 'byUid', 'type', 'public'])"
                      " && newData.child('type').val().matches(/^(created|status|assign|unassign|expected|hold|comment|photo)$/)",
         "at": {".validate": NOW_OK},
